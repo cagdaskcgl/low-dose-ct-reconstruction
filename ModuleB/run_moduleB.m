@@ -1,6 +1,5 @@
-%% 
-function results = SDP2_CT_Consolidated(stage)
-%SDP2_CT_CONSOLIDATED Single-file MATLAB implementation of the EEE 495/496 senior design project.
+function results = run_moduleB(stage)
+%RUN_MODULEB Module B runner (core functions live in core/). EEE 495/496 senior design project.
 %
 % Project: "Low-Dose Computed Tomography: Tomographic Reconstruction and the
 % Dose-Quality Trade-off" (EEE 495 Semester I / EEE 496 Semester II).
@@ -32,14 +31,14 @@ function results = SDP2_CT_Consolidated(stage)
 % it makes no diagnostic claim and may not be used for clinical diagnosis.
 %
 % Usage:
-%   SDP2_CT_Consolidated                  Run all implemented stages
-%   SDP2_CT_Consolidated('week6')         Week 6 baseline only
-%   SDP2_CT_Consolidated('week7')         Custom ramp filter validation
-%   SDP2_CT_Consolidated('week8')         Noiseless filter comparison
-%   SDP2_CT_Consolidated('week9')         Multi-dose comparison (current end point)
-%   SDP2_CT_Consolidated('filters')       Filter images (incl. unfiltered BP) on the phantom
-%   SDP2_CT_Consolidated('smoke')         Fast self-check, writes no files
-%   results = SDP2_CT_Consolidated('all') Return all generated tables and figures
+%   run_moduleB                  Run all implemented stages
+%   run_moduleB('week6')         Week 6 baseline only
+%   run_moduleB('week7')         Custom ramp filter validation
+%   run_moduleB('week8')         Noiseless filter comparison
+%   run_moduleB('week9')         Multi-dose comparison (current end point)
+%   run_moduleB('filters')       Filter images (incl. unfiltered BP) on the phantom
+%   run_moduleB('smoke')         Fast self-check, writes no files
+%   results = run_moduleB('all') Return all generated tables and figures
 %
 % Requirements: Image Processing Toolbox (phantom, radon, iradon, dicominfo,
 % dicomread, imresize, ssim). Statistics and Machine Learning Toolbox is
@@ -50,12 +49,13 @@ function results = SDP2_CT_Consolidated(stage)
         stage = 'all';
     end
     if ~(ischar(stage) && isrow(stage)) && ~(isstring(stage) && isscalar(stage))
-        error('SDP2_CT_Consolidated:InvalidStage', ...
+        error('run_moduleB:InvalidStage', ...
             'stage must be a character vector or string scalar.');
     end
     stage = lower(char(stage));
 
     repo_root = fileparts(mfilename('fullpath'));
+    addpath(fullfile(repo_root, 'core'));
     [tables_dir, figures_dir] = ensure_results_dirs(repo_root);
 
     results = struct();
@@ -79,7 +79,7 @@ function results = SDP2_CT_Consolidated(stage)
         case 'smoke'
             stage_smoke(repo_root);
         otherwise
-            error('SDP2_CT_Consolidated:UnknownStage', ...
+            error('run_moduleB:UnknownStage', ...
                 'Unknown stage ''%s''. Use all, week6, week7, week8, week9, filters or smoke.', stage);
     end
 end
@@ -800,7 +800,7 @@ end
 function stage_smoke(repo_root)
 %STAGE_SMOKE Fast self-check of every core component without writing files.
 
-    fprintf('=== SDP2_CT_Consolidated smoke test ===\n');
+    fprintf('=== run_moduleB smoke test ===\n');
 
     N = 128;
     num_angles = 45;
@@ -987,606 +987,6 @@ function stats = stage_filter_figures(repo_root, tables_dir, figures_dir) %#ok<I
     fprintf('[OK] Saved filter profile/metrics figure: %s\n', profile_path);
 end
 
-function [P, E] = generate_phantom(N, phantom_type)
-%GENERATE_PHANTOM Generates the Shepp-Logan phantom with a single function call.
-    if nargin < 1 || isempty(N)
-        N = 256;
-    end
-    if nargin < 2 || isempty(phantom_type)
-        phantom_type = 'Modified Shepp-Logan';
-    end
-
-    [P, E] = phantom(phantom_type, N);
-    P = double(P);
-
-    max_val = max(P(:));
-    min_val = min(P(:));
-    if max_val > min_val
-        P = (P - min_val) / (max_val - min_val);
-    else
-        P = zeros(size(P));
-    end
-end
-
-function [sinogram, theta, xp] = forward_project(img, num_angles)
-%FORWARD_PROJECT Computes the parallel-beam forward projection (sinogram) of a 2D image.
-    if nargin < 1 || isempty(img)
-        img = generate_phantom(256, 'Modified Shepp-Logan');
-    end
-    if nargin < 2 || isempty(num_angles)
-        num_angles = 180;
-    end
-
-    validateattributes(img, {'numeric'}, {'2d', 'real', 'nonempty'}, mfilename, 'img', 1);
-    validateattributes(num_angles, {'numeric'}, {'scalar', 'integer', 'positive'}, mfilename, 'num_angles', 2);
-
-    img = double(img);
-    theta = linspace(0, 180, num_angles + 1);
-    theta(end) = [];
-    [sinogram, xp] = radon(img, theta);
-
-    if nargout == 0
-        fig = figure('Color', 'w', 'Name', 'Forward Projection Preview');
-        ax = axes(fig);
-        imagesc(ax, theta, xp, sinogram);
-        colormap(ax, gray); axis(ax, 'tight', 'xy');
-        ax.XColor = 'k'; ax.YColor = 'k';
-        xlabel(ax, 'Projection Angle \theta (degrees)', 'Color', 'k');
-        ylabel(ax, 'Detector Position x'' (pixels)', 'Color', 'k');
-        title(ax, sprintf('Sinogram (%d Angles)', num_angles), 'Color', 'k');
-        cb = colorbar(ax); cb.Color = 'k';
-        fprintf('[OK] Forward projection complete. Sinogram size: %dx%d\n', ...
-            size(sinogram, 1), size(sinogram, 2));
-    end
-end
-
-function [img_norm, img_hu, meta] = read_ct_slice(filepath, target_size)
-%READ_CT_SLICE Reads a DICOM CT slice and converts it to HU and normalized attenuation.
-    if nargin < 1 || isempty(filepath)
-        dcm_files = dir(fullfile('data', '**', '*.dcm'));
-        if ~isempty(dcm_files)
-            [~, sort_idx] = sort({dcm_files.name});
-            dcm_files = dcm_files(sort_idx);
-            mid_idx = round(numel(dcm_files) / 2);
-            filepath = fullfile(dcm_files(mid_idx).folder, dcm_files(mid_idx).name);
-        else
-            [file, path] = uigetfile('*.dcm', 'Select a DICOM (.dcm) CT slice');
-            if isequal(file, 0)
-                error('read_ct_slice:NoFileSelected', 'No file was selected.');
-            end
-            filepath = fullfile(path, file);
-        end
-    end
-
-    if ~isfile(filepath)
-        error('read_ct_slice:FileNotFound', 'DICOM file not found: %s', filepath);
-    end
-
-    info = dicominfo(filepath);
-    raw_img = double(dicomread(info));
-
-    slope = 1.0;
-    intercept = 0.0;
-    if isfield(info, 'RescaleSlope') && ~isempty(info.RescaleSlope)
-        slope = double(info.RescaleSlope);
-    end
-    if isfield(info, 'RescaleIntercept') && ~isempty(info.RescaleIntercept)
-        intercept = double(info.RescaleIntercept);
-    end
-    img_hu = raw_img * slope + intercept;
-
-    img_hu_clipped = max(img_hu, -1000);
-    hu_shifted = img_hu_clipped + 1000;
-    max_val = max(hu_shifted(:));
-    if max_val > 0
-        img_norm = hu_shifted / max_val;
-    else
-        img_norm = zeros(size(hu_shifted));
-    end
-
-    if nargin >= 2 && ~isempty(target_size) && size(img_norm, 1) ~= target_size
-        img_norm = imresize(img_norm, [target_size, target_size], 'bilinear');
-        img_hu = imresize(img_hu, [target_size, target_size], 'bilinear');
-        img_norm = max(0, min(1, img_norm));
-    end
-
-    meta = struct();
-    meta.Filename = filepath;
-    meta.Modality = getfield_safe(info, 'Modality', 'Unknown');
-    meta.Rows = size(img_norm, 1);
-    meta.Cols = size(img_norm, 2);
-    meta.PixelSpacing = getfield_safe(info, 'PixelSpacing', [1; 1]);
-    meta.SliceThickness = getfield_safe(info, 'SliceThickness', NaN);
-    meta.KVP = getfield_safe(info, 'KVP', NaN);
-
-    if nargout == 0
-        fig = figure('Color', 'w', 'Name', 'DICOM Slice Preview');
-        t = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
-
-        ax1 = nexttile(t);
-        imagesc(ax1, img_hu, [-1000 400]); colormap(ax1, gray); axis(ax1, 'image', 'off');
-        title(ax1, 'Real CT Slice (HU)', 'Color', 'k');
-        cb1 = colorbar(ax1); cb1.Color = 'k';
-
-        ax2 = nexttile(t);
-        imagesc(ax2, img_norm, [0 1]); colormap(ax2, gray); axis(ax2, 'image', 'off');
-        title(ax2, 'Normalized Attenuation [0, 1]', 'Color', 'k');
-        cb2 = colorbar(ax2); cb2.Color = 'k';
-
-        fprintf('[OK] Slice successfully loaded: %s\n', filepath);
-    end
-end
-
-function [H, freq] = design_custom_filter(num_fft, filter_name, cutoff)
-%DESIGN_CUSTOM_FILTER Designs a 1D parallel-beam FBP reconstruction filter from scratch.
-%
-% Team-written band-limited Ram-Lak impulse response (Kak & Slaney /
-% Bracewell) in standard FFT order, followed by windowing and cutoff.
-    if nargin < 2 || isempty(filter_name)
-        filter_name = 'ram-lak';
-    end
-    if nargin < 3 || isempty(cutoff)
-        cutoff = 1.0;
-    end
-
-    validateattributes(num_fft, {'numeric'}, ...
-        {'scalar', 'integer', 'positive', 'finite', 'real'}, ...
-        mfilename, 'num_fft', 1);
-    num_fft = double(num_fft);
-    if mod(num_fft, 2) ~= 0
-        error('design_custom_filter:OddFFTLength', ...
-            'num_fft must be an even positive integer (received %g).', num_fft);
-    end
-
-    filter_name = validatestring(char(filter_name), ...
-        {'ram-lak', 'shepp-logan', 'cosine', 'hann'}, ...
-        mfilename, 'filter_name', 2);
-
-    validateattributes(cutoff, {'numeric'}, ...
-        {'scalar', 'real', 'finite', '>', 0, '<=', 1}, ...
-        mfilename, 'cutoff', 3);
-    cutoff = double(cutoff);
-
-    n = -(num_fft / 2):(num_fft / 2 - 1);
-    h = zeros(size(n));
-    h(n == 0) = 1 / 4;
-    is_odd = (mod(n, 2) ~= 0);
-    h(is_odd) = -1 ./ (pi * n(is_odd)).^2;
-
-    H_ramp = 2 * real(fft(ifftshift(h(:))));
-    freq = [0:(num_fft / 2), (num_fft / 2 - 1):-1:1]' / (num_fft / 2);
-
-    switch filter_name
-        case 'ram-lak'
-            win = ones(num_fft, 1);
-        case 'shepp-logan'
-            win = ones(num_fft, 1);
-            nz = (freq ~= 0);
-            arg = pi * freq(nz) / (2 * cutoff);
-            win(nz) = sin(arg) ./ arg;
-        case 'cosine'
-            win = cos(pi * freq / (2 * cutoff));
-        case 'hann'
-            win = 0.5 * (1 + cos(pi * freq / cutoff));
-    end
-
-    H = H_ramp .* win;
-    H(freq > cutoff) = 0;
-end
-
-function recon = reconstruct_fbp_library(sinogram, theta, filter_name, cutoff, output_size)
-%RECONSTRUCT_FBP_LIBRARY Reconstructs a 2D CT image using MATLAB library FBP (iradon).
-    if nargin < 3 || isempty(filter_name)
-        filter_name = 'Ram-Lak';
-    end
-    if nargin < 4 || isempty(cutoff)
-        cutoff = 1.0;
-    end
-    if nargin < 5
-        output_size = [];
-    end
-
-    validateattributes(sinogram, {'numeric'}, {'2d', 'real', 'nonempty'}, mfilename, 'sinogram', 1);
-    validateattributes(theta, {'numeric'}, {'vector', 'real', 'nonempty', 'numel', size(sinogram, 2)}, mfilename, 'theta', 2);
-    validateattributes(cutoff, {'numeric'}, {'scalar', 'real', 'positive', '<=', 1}, mfilename, 'cutoff', 4);
-    if ~isempty(output_size)
-        validateattributes(output_size, {'numeric'}, {'scalar', 'integer', 'positive'}, mfilename, 'output_size', 5);
-    end
-
-    switch lower(string(filter_name))
-        case "none"
-            iradon_filter = 'none';
-        case "ram-lak"
-            iradon_filter = 'Ram-Lak';
-        case "shepp-logan"
-            iradon_filter = 'Shepp-Logan';
-        case "cosine"
-            iradon_filter = 'Cosine';
-        case "hann"
-            iradon_filter = 'Hann';
-        otherwise
-            error('reconstruct_fbp_library:UnsupportedFilter', ...
-                'Unsupported filter_name ''%s''. Expected ''none'', ''Ram-Lak'', ''Shepp-Logan'', ''Cosine'', or ''Hann''.', ...
-                char(filter_name));
-    end
-
-    sinogram = double(sinogram);
-    theta = double(theta);
-    cutoff = double(cutoff);
-
-    if isempty(output_size)
-        recon = iradon(sinogram, theta, 'linear', iradon_filter, cutoff);
-    else
-        recon = iradon(sinogram, theta, 'linear', iradon_filter, cutoff, double(output_size));
-    end
-
-    recon = double(recon);
-end
-
-function [recon, filt_sino] = reconstruct_fbp_custom(sinogram, theta, filter_name, cutoff, output_size)
-%RECONSTRUCT_FBP_CUSTOM Reconstructs a 2D image using custom FFT-filtered backprojection.
-%
-% Each projection is filtered with the team's from-scratch filter, then
-% backprojected with iradon(...,'none'), which retains the standard
-% pi / (2*numel(theta)) scaling.
-
-    if nargin < 3 || isempty(filter_name)
-        filter_name = 'ram-lak';
-    end
-    if nargin < 4 || isempty(cutoff)
-        cutoff = 1.0;
-    end
-    if nargin < 5
-        output_size = [];
-    end
-
-    validateattributes(sinogram, {'numeric'}, {'2d', 'real', 'finite', 'nonempty'}, ...
-        mfilename, 'sinogram', 1);
-    validateattributes(theta, {'numeric'}, {'vector', 'real', 'finite', 'nonempty'}, ...
-        mfilename, 'theta', 2);
-
-    sinogram = double(sinogram);
-    theta = double(theta(:)');
-
-    [num_det, num_angles] = size(sinogram);
-    if numel(theta) ~= num_angles
-        error('reconstruct_fbp_custom:AngleMismatch', ...
-            'Length of theta (%d) must match number of sinogram columns (%d).', ...
-            numel(theta), num_angles);
-    end
-
-    if ~isempty(output_size)
-        validateattributes(output_size, {'numeric'}, ...
-            {'scalar', 'integer', 'positive', 'finite', 'real'}, ...
-            mfilename, 'output_size', 5);
-        output_size = double(output_size);
-    end
-
-    N_fft = max(64, 2^nextpow2(2 * num_det));
-    [H, ~] = design_custom_filter(N_fft, filter_name, cutoff);
-
-    sino_padded = zeros(N_fft, num_angles);
-    sino_padded(1:num_det, :) = sinogram;
-
-    sino_fft = fft(sino_padded, N_fft, 1);
-    filt_padded = real(ifft(sino_fft .* H, N_fft, 1));
-    filt_sino = filt_padded(1:num_det, :);
-
-    if isempty(output_size)
-        recon = iradon(filt_sino, theta, 'linear', 'none');
-    else
-        recon = iradon(filt_sino, theta, 'linear', 'none', 1.0, output_size);
-    end
-end
-
-function [sino_noisy, sino_clean, info] = simulate_lowdose_sinogram(img, num_angles, photon_count, mu_scale, seed)
-%SIMULATE_LOWDOSE_SINOGRAM Generates clean and Poisson-noisy CT sinograms.
-    if nargin < 1
-        img = [];
-    end
-    if nargin < 2 || isempty(num_angles)
-        num_angles = 180;
-    end
-    if nargin < 3 || isempty(photon_count)
-        photon_count = 1e5;
-    end
-    if nargin < 4 || isempty(mu_scale)
-        mu_scale = 0.02;
-    end
-    if nargin < 5
-        seed = [];
-    end
-
-    if ~isempty(img)
-        validateattributes(img, {'numeric'}, {'2d', 'real', 'nonempty'}, mfilename, 'img', 1);
-    end
-    validateattributes(num_angles, {'numeric'}, {'scalar', 'integer', 'positive'}, mfilename, 'num_angles', 2);
-    validateattributes(photon_count, {'numeric'}, {'scalar', 'real', 'positive'}, mfilename, 'photon_count', 3);
-    validateattributes(mu_scale, {'numeric'}, {'scalar', 'real', 'positive', 'finite'}, mfilename, 'mu_scale', 4);
-    if ~isempty(seed)
-        validateattributes(seed, {'numeric'}, {'scalar', 'real', 'nonnegative', 'finite'}, mfilename, 'seed', 5);
-        rng(seed);
-    end
-
-    [sino_clean, theta, xp] = forward_project(img, num_angles);
-    sino_clean = double(sino_clean);
-    photon_count = double(photon_count);
-    mu_scale = double(mu_scale);
-
-    transmission = exp(-mu_scale * sino_clean);
-    mean_transmission = mean(transmission(:));
-
-    if isinf(photon_count)
-        sino_noisy = sino_clean;
-        sinogram_snr_db = Inf;
-    else
-        lambda = photon_count * transmission;
-        if exist('poissrnd', 'file') == 2
-            counts = poissrnd(lambda);
-        else
-            counts = sample_poisson(lambda);
-        end
-
-        counts = max(counts, 1);
-        sino_noisy = -log(counts / photon_count) / mu_scale;
-
-        noise = sino_noisy - sino_clean;
-        sig_power = sum(sino_clean(:).^2);
-        noise_power = sum(noise(:).^2);
-        if noise_power > 0
-            sinogram_snr_db = 10 * log10(sig_power / noise_power);
-        else
-            sinogram_snr_db = Inf;
-        end
-    end
-
-    info = struct( ...
-        'theta', theta, ...
-        'xp', xp, ...
-        'photon_count', photon_count, ...
-        'mu_scale', mu_scale, ...
-        'mean_transmission', mean_transmission, ...
-        'sinogram_snr_db', sinogram_snr_db);
-end
-
-function metrics = compute_image_metrics(recon, ref, signal_mask, bg_mask)
-%COMPUTE_IMAGE_METRICS Computes image quality metrics between a reconstruction and reference.
-    validateattributes(recon, {'numeric'}, {'2d', 'real', 'nonempty'}, mfilename, 'recon', 1);
-    validateattributes(ref, {'numeric'}, {'2d', 'real', 'nonempty', 'size', size(recon)}, mfilename, 'ref', 2);
-
-    recon = double(recon);
-    ref = double(ref);
-
-    if nargin < 3 || isempty(signal_mask) || nargin < 4 || isempty(bg_mask)
-        x = linspace(-1, 1, size(ref, 2));
-        y = linspace(-1, 1, size(ref, 1));
-        [X, Y] = meshgrid(x, -y);
-
-        if nargin < 3 || isempty(signal_mask)
-            signal_mask = ((X - 0).^2 + (Y - 0.35).^2) <= 0.05^2;
-        end
-        if nargin < 4 || isempty(bg_mask)
-            bg_mask = ((X - 0.45).^2 + (Y - 0).^2) <= 0.04^2;
-        end
-    end
-
-    validateattributes(signal_mask, {'logical', 'numeric'}, {'2d', 'size', size(ref)}, mfilename, 'signal_mask', 3);
-    validateattributes(bg_mask, {'logical', 'numeric'}, {'2d', 'size', size(ref)}, mfilename, 'bg_mask', 4);
-    signal_mask = logical(signal_mask);
-    bg_mask = logical(bg_mask);
-
-    MSE = mean((ref(:) - recon(:)).^2);
-    if MSE == 0
-        PSNR = Inf;
-    else
-        PSNR = 10 * log10(1 / MSE);
-    end
-    SSIM = ssim(recon, ref, 'DynamicRange', 1);
-
-    s_vals = recon(signal_mask);
-    b_vals = recon(bg_mask);
-
-    SignalMean = mean(s_vals);
-    BgMean = mean(b_vals);
-    SignalVar = var(s_vals, 0);
-    BgVar = var(b_vals, 0);
-
-    denom = sqrt(SignalVar + BgVar);
-    if denom == 0
-        if SignalMean == BgMean
-            CNR = NaN;
-        else
-            CNR = Inf;
-        end
-    else
-        CNR = abs(SignalMean - BgMean) / denom;
-    end
-
-    metrics = struct( ...
-        'MSE', MSE, ...
-        'PSNR', PSNR, ...
-        'SSIM', SSIM, ...
-        'CNR', CNR, ...
-        'SignalMean', SignalMean, ...
-        'BgMean', BgMean, ...
-        'SignalVar', SignalVar, ...
-        'BgVar', BgVar);
-end
-
-function res = measure_resolution_overshoot(recon, ref)
-%MEASURE_RESOLUTION_OVERSHOOT Measures spatial resolution and edge ringing on a 2D CT image.
-%
-% Extracts the left outer-to-skull rising edge on the centre row, then
-% computes 10-90% edge width, 10x-oversampled LSF FWHM, MTF50 and the
-% overshoot/undershoot percentages relative to the reference step height.
-
-    validateattributes(recon, {'numeric'}, {'2d', 'real', 'finite', 'nonempty'}, ...
-        mfilename, 'recon', 1);
-    validateattributes(ref, {'numeric'}, {'2d', 'real', 'finite', 'nonempty', 'size', size(recon)}, ...
-        mfilename, 'ref', 2);
-
-    recon = double(recon);
-    ref = double(ref);
-    [num_rows, num_cols] = size(ref);
-
-    row_idx = round(num_rows / 2);
-    ref_row = ref(row_idx, :);
-    rec_row = recon(row_idx, :);
-
-    left_limit = max(2, min(num_cols, round(num_cols / 3)));
-    dref = diff(ref_row(1:left_limit));
-    [~, edge_col] = max(dref);
-
-    pre_start = max(1, edge_col - 15);
-    step_low = median(ref_row(pre_start:edge_col));
-
-    look_end = min(left_limit, edge_col + 15);
-    ref_after = ref_row((edge_col + 1):look_end);
-    [step_high, rel_peak_ref] = max(ref_after);
-    step_height = step_high - step_low;
-    if step_height <= 0
-        error('measure_resolution_overshoot:InvalidEdge', ...
-            'No positive rising edge found on row %d of reference image.', row_idx);
-    end
-
-    high_mask = ref_after >= (step_low + 0.90 * step_height);
-    last_high_rel = find(high_mask, 1, 'last');
-    if isempty(last_high_rel)
-        last_high_rel = rel_peak_ref;
-    end
-    skull_peak_col = edge_col + last_high_rel;
-
-    win_end = min(num_cols, skull_peak_col + 8);
-    EdgeCols = 1:win_end;
-    EdgeProfile_recon = rec_row(EdgeCols);
-    EdgeProfile_ref = ref_row(EdgeCols);
-
-    trans_start = max(1, edge_col - 12);
-    trans_end = min(num_cols, skull_peak_col + 4);
-    edge_window = rec_row(trans_start:trans_end);
-    Overshoot_pct = 100 * max(0, max(edge_window) - step_high) / step_height;
-    Undershoot_pct = 100 * max(0, step_low - min(edge_window)) / step_height;
-
-    peak_search_start = max(1, edge_col);
-    peak_search_end = min(num_cols, skull_peak_col + 2);
-    [plateau_val, rel_rec_peak] = max(rec_row(peak_search_start:peak_search_end));
-    rec_peak_col = peak_search_start + rel_rec_peak - 1;
-
-    esf_start = max(1, edge_col - 10);
-    esf_cols = esf_start:rec_peak_col;
-    esf_raw = rec_row(esf_cols);
-
-    base_cols = max(1, edge_col - 15):max(1, edge_col - 4);
-    if isempty(base_cols)
-        base_val = esf_raw(1);
-    else
-        base_val = median(rec_row(base_cols));
-    end
-
-    esf_span = plateau_val - base_val;
-    if esf_span <= 0
-        esf_span = step_height;
-    end
-    esf_norm = (esf_raw - base_val) / esf_span;
-
-    rise_start_idx = 1;
-    for k = numel(esf_norm):-1:2
-        if esf_norm(k - 1) > esf_norm(k) && esf_norm(k) < 0.10
-            rise_start_idx = k;
-            break;
-        end
-    end
-    rise_cols = esf_cols(rise_start_idx:end);
-    rise_norm = esf_norm(rise_start_idx:end);
-
-    x10 = find_first_crossing(rise_cols, rise_norm, 0.10);
-    x90 = find_first_crossing(rise_cols, rise_norm, 0.90);
-    if isnan(x10) || isnan(x90) || x90 < x10
-        EdgeWidth10_90_px = NaN;
-    else
-        EdgeWidth10_90_px = x90 - x10;
-    end
-
-    oversample = 10;
-    dx = 1 / oversample;
-    if numel(esf_cols) < 2
-        LSF = 0;
-        LSF_FWHM_px = NaN;
-    else
-        x_over = esf_cols(1):dx:esf_cols(end);
-        esf_interp = interp1(esf_cols, esf_raw, x_over, 'pchip');
-        LSF = diff(esf_interp) / dx;
-        x_lsf = x_over(1:end - 1) + dx / 2;
-
-        [lsf_peak, peak_idx] = max(LSF);
-        if lsf_peak <= 0 || numel(LSF) < 3
-            LSF_FWHM_px = NaN;
-        else
-            half_max = 0.5 * lsf_peak;
-            x_left = x_lsf(1);
-            for k = peak_idx:-1:2
-                if LSF(k - 1) <= half_max && LSF(k) >= half_max
-                    denom = LSF(k) - LSF(k - 1);
-                    frac = (half_max - LSF(k - 1)) / max(denom, eps);
-                    x_left = x_lsf(k - 1) + frac * (x_lsf(k) - x_lsf(k - 1));
-                    break;
-                end
-            end
-
-            x_right = x_lsf(end);
-            for k = peak_idx:(numel(LSF) - 1)
-                if LSF(k) >= half_max && LSF(k + 1) <= half_max
-                    denom = LSF(k) - LSF(k + 1);
-                    frac = (LSF(k) - half_max) / max(denom, eps);
-                    x_right = x_lsf(k) + frac * (x_lsf(k + 1) - x_lsf(k));
-                    break;
-                end
-            end
-            LSF_FWHM_px = x_right - x_left;
-        end
-    end
-
-    lsf_sum = sum(LSF);
-    if lsf_sum <= 0
-        lsf_pos = max(LSF, 0);
-        lsf_norm = lsf_pos / max(sum(lsf_pos), eps);
-    else
-        lsf_norm = LSF / lsf_sum;
-    end
-
-    N_fft = max(2048, 2^nextpow2(8 * numel(lsf_norm)));
-    mtf_full = abs(fft(lsf_norm, N_fft));
-    mtf_full = mtf_full / max(mtf_full(1), eps);
-    freq_full = (0:(N_fft - 1)) * (oversample / N_fft);
-
-    keep_mask = freq_full <= (1.0 + 1e-12);
-    FreqAxis = freq_full(keep_mask);
-    MTF = mtf_full(keep_mask);
-
-    MTF50_cyc_per_px = NaN;
-    for k = 1:(numel(MTF) - 1)
-        if MTF(k) >= 0.5 && MTF(k + 1) < 0.5
-            denom = MTF(k) - MTF(k + 1);
-            frac = (MTF(k) - 0.5) / max(denom, eps);
-            MTF50_cyc_per_px = FreqAxis(k) + frac * (FreqAxis(k + 1) - FreqAxis(k));
-            break;
-        end
-    end
-
-    res = struct( ...
-        'EdgeWidth10_90_px', EdgeWidth10_90_px, ...
-        'LSF_FWHM_px', LSF_FWHM_px, ...
-        'MTF50_cyc_per_px', MTF50_cyc_per_px, ...
-        'Overshoot_pct', Overshoot_pct, ...
-        'Undershoot_pct', Undershoot_pct, ...
-        'EdgeProfile_recon', EdgeProfile_recon(:).', ...
-        'EdgeProfile_ref', EdgeProfile_ref(:).', ...
-        'EdgeCols', EdgeCols(:).', ...
-        'LSF', LSF(:).', ...
-        'FreqAxis', FreqAxis(:).', ...
-        'MTF', MTF(:).');
-end
-
 function recon = run_filter_recon(sinogram, theta, backend, filter_name, cutoff, output_size)
     if strcmpi(backend, 'library')
         recon = reconstruct_fbp_library(sinogram, theta, filter_name, cutoff, output_size);
@@ -1653,7 +1053,7 @@ end
 function write_markdown_summary(md_path, tbl, has_ct, ct_meta, num_angles, mu_scale, noise_seed)
     fid = fopen(md_path, 'w');
     if fid == -1
-        error('SDP2_CT_Consolidated:FileOpenError', 'Could not open %s for writing.', md_path);
+        error('run_moduleB:FileOpenError', 'Could not open %s for writing.', md_path);
     end
     cleanup_fid = onCleanup(@() fclose(fid));
 
@@ -1827,59 +1227,23 @@ function assert_throws(fn, msg)
     assert(did_throw, msg);
 end
 
-function val = getfield_safe(s, field, default_val)
-    if isfield(s, field) && ~isempty(s.(field))
-        val = s.(field);
-    else
-        val = default_val;
-    end
-end
-
-function x_cross = find_first_crossing(x_vals, y_vals, target)
-    x_cross = NaN;
-    for k = 1:(numel(y_vals) - 1)
-        if y_vals(k) <= target && y_vals(k + 1) >= target
-            dy = y_vals(k + 1) - y_vals(k);
-            if dy <= eps
-                x_cross = x_vals(k);
-            else
-                frac = (target - y_vals(k)) / dy;
-                x_cross = x_vals(k) + frac * (x_vals(k + 1) - x_vals(k));
-            end
-            return;
-        end
-    end
-end
-
-function k = sample_poisson(lambda)
-%SAMPLE_POISSON Vectorized Poisson sampler without Statistics Toolbox.
-    k = zeros(size(lambda));
-    small_mask = (lambda > 0) & (lambda < 30);
-    large_mask = (lambda >= 30);
-
-    if any(small_mask(:))
-        lam_s = lambda(small_mask);
-        L = exp(-lam_s);
-        k_s = zeros(size(lam_s));
-        p = ones(size(lam_s));
-        active = true(size(lam_s));
-
-        while any(active)
-            k_s(active) = k_s(active) + 1;
-            p(active) = p(active) .* rand(nnz(active), 1);
-            active = p > L;
-        end
-        k(small_mask) = k_s - 1;
-    end
-
-    if any(large_mask(:))
-        lam_l = lambda(large_mask);
-        k(large_mask) = max(0, round(lam_l + sqrt(lam_l) .* randn(size(lam_l))));
-    end
-end
-
 function dcm_path = pick_dicom_file(repo_root)
-    dcm_files = dir(fullfile(repo_root, 'data', '**', '*.dcm'));
+    % Search ModuleB/data, then the project-level data folder (one or two
+    % levels up, so a nested ModuleB/ModuleB layout also works), then ModuleA/data.
+    search_dirs = {fullfile(repo_root, 'data'), ...
+                   fullfile(repo_root, '..', 'data'), ...
+                   fullfile(repo_root, '..', '..', 'data'), ...
+                   fullfile(repo_root, '..', 'ModuleA', 'data')};
+    dcm_files = [];
+    for k = 1:numel(search_dirs)
+        if isfolder(search_dirs{k})
+            dcm_files = dir(fullfile(search_dirs{k}, '**', '*.dcm'));
+            if ~isempty(dcm_files)
+                fprintf('[INFO] Using DICOM data from %s\n', search_dirs{k});
+                break;
+            end
+        end
+    end
     if isempty(dcm_files)
         dcm_path = '';
         return;

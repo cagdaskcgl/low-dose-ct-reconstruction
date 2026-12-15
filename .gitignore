@@ -1,0 +1,11 @@
+# Local data and documents (not distributed)
+data/
+docs/
+ModuleA/data/*.dcm
+*.dcm
+# MATLAB temporaries and intermediate results
+*.asv
+*.mat
+untitled*.m
+# Local cleanup folder
+_silinecek/

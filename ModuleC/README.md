@@ -8,7 +8,10 @@ EEE 495/496 Senior Design Project. Student simulation only; not a medical device
 | `REQUIREMENTS.md` | Measurable requirements and their status |
 | `core/evaluate_pair.m` | MSE, PSNR, SSIM and CNR of one reconstruction against its reference |
 | `core/phantom_rois.m` | Fixed CNR regions on the phantom |
-| `tests/` | Known-pair and unit tests for the metrics, agreement with Module B, regression against the saved Week 6 table |
+| `core/system_matrix.m` | Sparse parallel-beam system matrix A, so that the sinogram is `dx * A * mu(:)` |
+| `core/check_system_matrix.m` | Error of A against the exact Module A sinogram |
+| `demos/demo_system_matrix.m` | Accuracy, memory and speed of A |
+| `tests/` | Known-pair and unit tests for the metrics, hand checks and accuracy gate for A, agreement with Module B, regression against the saved Week 6 table |
 | `demos/demo_metrics.m` | Four defects with the same PSNR; shows why one metric is not enough |
 | `week6/` | Week 6 evaluation: 4 view counts x 6 FBP cases on the noiseless phantom |
 | `results/week6/metrics.csv` | Week 6 table from the MATLAB R2026a run of 1 November 2026 |
@@ -29,6 +32,12 @@ New runs are written to `results/runs/`, which is not tracked.
 
 Image and reference must use the same unit. PSNR and SSIM use the largest reference value as full scale, so [0, 1] and mm^-1 give the same result. On [0, 1] images the values equal Module B's `compute_image_metrics`. CNR is left undefined (NaN) when the regions contain no variation beyond rounding error.
 
+## System matrix
+
+Each weight is the area a pixel shares with a one-pixel-wide beam. Against the exact ellipse sinogram the error is 1.76% overall and 2.61% at the worst view (N = 257, 180 views); Module A's `radon` model gives 1.81% overall. For N = 256 and 180 views the matrix uses about 408 MB.
+
+The weights do not come from `radon`, but the two models differ by only 0.37%. Using A to reconstruct `radon` data therefore reduces the inverse crime only slightly; data from the exact phantom sinogram avoids it.
+
 ## Next
 
-System matrix, SIRT solver, relaxation study and dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.
+SIRT solver, relaxation study and dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.

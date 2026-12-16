@@ -12,6 +12,10 @@ EEE 495/496 Senior Design Project. Student simulation only; not a medical device
 | `core/check_system_matrix.m` | Error of A against the exact Module A sinogram |
 | `core/sirt.m` | SIRT solver for `A*x = b` with relaxation, iteration count and optional non-negativity |
 | `core/reconstruct_sirt.m` | SIRT image in mm^-1 from a Module A sinogram structure |
+| `core/select_sirt_settings.m` | Written rule that picks lambda and the iteration count |
+| `core/sirt_settings.m` | Returns the frozen settings; use these in every sweep |
+| `studies/study_iterations.m` | Quality against iteration and lambda on the phantom (about 14 minutes) |
+| `studies/plot_iterations.m` | Redraws the study figures from the saved tables |
 | `demos/demo_sirt.m` | First SIRT images next to FBP, 45 views without noise |
 | `demos/demo_system_matrix.m` | Accuracy, memory and speed of A |
 | `tests/` | Known-pair and unit tests for the metrics, hand checks and accuracy gate for A, agreement with Module B, regression against the saved Week 6 table |
@@ -47,6 +51,12 @@ The weights do not come from `radon`, but the two models differ by only 0.37%. U
 
 At 45 noiseless views on the phantom, most of the gain over FBP comes from that rule: with it, 200 iterations give SSIM 0.90; without it, 0.48, about the same as FBP with the Hann filter (0.47). Setting negatives to zero after FBP does not help SSIM. See `results/tables/sirt_first_images.csv`.
 
+## Frozen settings
+
+lambda = 1.9 and 200 iterations, for every dose, view count and image. They were chosen on the noisy phantom only (45 and 180 views; 1e5, 1e4 and 1e3 photons; 3 noise realisations) by the rule in `select_sirt_settings.m`: smallest average PSNR loss against the best setting of each condition, then the fewest iterations within 0.05 dB. `test_sirt_settings` checks that the saved study still leads to these values.
+
+One fixed setting is a compromise. It is too many iterations at 1e3 photons (best near 60 to 80) and too few at 1e5 (PSNR still rises at 500). Choosing by SSIM would give 40 iterations.
+
 ## Next
 
-Iteration and relaxation study and dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.
+Dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.

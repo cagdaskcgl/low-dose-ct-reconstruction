@@ -16,6 +16,11 @@ EEE 495/496 Senior Design Project. Student simulation only; not a medical device
 | `core/sirt_settings.m` | Returns the frozen settings; use these in every sweep |
 | `studies/study_iterations.m` | Quality against iteration and lambda on the phantom (about 14 minutes) |
 | `studies/plot_iterations.m` | Redraws the study figures from the saved tables |
+| `core/sweep_methods.m` | PSNR and SSIM of the ten compared methods on one sinogram |
+| `core/summarise_sweep.m` | Means, standard deviations and SIRT gains from the single runs |
+| `studies/sweep_dose_views.m` | One command: 4 view counts x 4 doses, tables and summary figure (about 7 minutes) |
+| `studies/plot_sweep.m` | Redraws the summary figure from the saved table |
+| `studies/check_sweep_repeats.m` | Runs the sweep again and compares the tables byte for byte |
 | `demos/demo_sirt.m` | First SIRT images next to FBP, 45 views without noise |
 | `demos/demo_system_matrix.m` | Accuracy, memory and speed of A |
 | `tests/` | Known-pair and unit tests for the metrics, hand checks and accuracy gate for A, agreement with Module B, regression against the saved Week 6 table |
@@ -57,6 +62,19 @@ lambda = 1.9 and 200 iterations, for every dose, view count and image. They were
 
 One fixed setting is a compromise. It is too many iterations at 1e3 photons (best near 60 to 80) and too few at 1e5 (PSNR still rises at 500). Choosing by SSIM would give 40 iterations.
 
+## Dose and view sweep
+
+`sweep_dose_views` compares SIRT with four FBP filters on the phantom at 180, 90, 45 and 30 views and at Inf, 1e5, 1e4 and 1e3 photons, as in Module A. Noisy conditions use 10 seeds that were not used to choose the settings. The gain is SIRT minus the best FBP filter of that condition, chosen separately for PSNR and SSIM.
+
+- SSIM: SIRT is higher in all 16 conditions, from +0.004 (180 views, 1e4) to +0.51 (30 views, no noise).
+- PSNR: SIRT is higher in 14 of 16, by up to 7.8 dB.
+- **SIRT loses PSNR at 1e3 photons with 180 views (-0.82 dB) and 90 views (-0.79 dB), in all 10 seeds.** Against FBP with negatives set to zero the losses are -1.16 and -1.37 dB.
+- Without the non-negativity rule SIRT has a lower SSIM than the best FBP in 12 of 16 conditions. The rule, not iteration alone, gives most of the gain.
+
+These are results on one phantom, whose zero background suits the non-negativity rule, and the settings were chosen on the same phantom. The sinograms come from `radon`.
+
+Tables: `results/tables/sweep_gains.csv`, `sweep_summary.csv`, `sweep_runs.csv`. Figure: `results/figures/sweep_summary.png`.
+
 ## Next
 
-Dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.
+The same comparison on a CT slice. Total-variation regularisation and fan-beam follow in Semester II.

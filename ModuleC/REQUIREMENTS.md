@@ -10,8 +10,8 @@ Each requirement has a pass condition that a script can check. Limits are projec
 | C4 | The solver recovers a known answer | On a small noiseless problem with a unique solution, relative image error is below 1% | Met: 0.087% on 8 x 8, `test_sirt` |
 | C5 | The solver converges for valid relaxation values | Noiseless data: the weighted residual never increases from one iteration to the next for 0 < lambda < 2 | Met: `test_sirt` (small problem), `test_sirt_settings` (phantom, unweighted residual at the saved iterations) |
 | C6 | Iteration count and relaxation are parameters | Both are function inputs; invalid values raise an error | Met: `test_sirt` |
-| C7 | The evaluation is automatic and repeatable | One command runs 4 view counts x 4 doses; two runs with the same seeds give identical tables | Open |
-| C8 | The comparison is fair | FBP and the iterative method use the same sinograms, reference and metrics; iteration count and lambda are chosen on the phantom and kept fixed on CT slices | Partly met: settings frozen on the phantom (lambda 1.9, 200 iterations); comparison open |
+| C7 | The evaluation is automatic and repeatable | One command runs 4 view counts x 4 doses; two runs with the same seeds give identical tables | Met on the phantom: `sweep_dose_views`, `check_sweep_repeats` (files identical byte for byte) |
+| C8 | The comparison is fair | FBP and the iterative method use the same sinograms, reference and metrics; iteration count and lambda are chosen on the phantom and kept fixed on CT slices | Partly met: settings frozen on the phantom (lambda 1.9, 200 iterations) and the phantom comparison done; CT slices open |
 | C9 | The test set is large enough | Results cover at least 30 CT slices | Open, needs the Module A slices |
 
 Dose is the photon count per ray, I0. Module C uses the Module A definition: attenuation in mm^-1 and line integrals `dx * radon`. This is proposed as the common definition and still needs team agreement.

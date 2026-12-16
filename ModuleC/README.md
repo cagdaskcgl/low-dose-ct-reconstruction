@@ -16,10 +16,17 @@ EEE 495/496 Senior Design Project. Student simulation only; not a medical device
 | `core/sirt_settings.m` | Returns the frozen settings; use these in every sweep |
 | `studies/study_iterations.m` | Quality against iteration and lambda on the phantom (about 14 minutes) |
 | `studies/plot_iterations.m` | Redraws the study figures from the saved tables |
-| `core/sweep_methods.m` | PSNR and SSIM of the ten compared methods on one sinogram |
+| `core/evaluate_inside.m` | PSNR and SSIM inside the object only |
+| `core/object_mask.m` | Object region taken from the reference |
+| `core/read_ct_reference.m` | CT slice as a 256 x 256 reference with its body mask |
+| `core/run_sweep.m` | 4 view counts x 4 doses on one image |
+| `core/sweep_methods.m` | Metrics of the ten compared methods on one sinogram |
 | `core/summarise_sweep.m` | Means, standard deviations and SIRT gains from the single runs |
-| `studies/sweep_dose_views.m` | One command: 4 view counts x 4 doses, tables and summary figure (about 7 minutes) |
-| `studies/plot_sweep.m` | Redraws the summary figure from the saved table |
+| `studies/sweep_dose_views.m` | One command: 4 view counts x 4 doses, tables and two figures (about 7 minutes) |
+| `studies/sweep_ct_slice.m` | The same sweep on one CT slice (about 9 minutes, needs the DICOM file) |
+| `studies/plot_ct_images.m` | Body mask, and reference / best FBP / SIRT at 45 views and 1e4 photons |
+| `studies/ct_peak_check.m` | SSIM on the CT slice with a lower full scale |
+| `studies/plot_sweep.m` | Redraws the summary figures from the saved tables |
 | `studies/check_sweep_repeats.m` | Runs the sweep again and compares the tables byte for byte |
 | `demos/demo_sirt.m` | First SIRT images next to FBP, 45 views without noise |
 | `demos/demo_system_matrix.m` | Accuracy, memory and speed of A |
@@ -64,17 +71,41 @@ One fixed setting is a compromise. It is too many iterations at 1e3 photons (bes
 
 ## Dose and view sweep
 
-`sweep_dose_views` compares SIRT with four FBP filters on the phantom at 180, 90, 45 and 30 views and at Inf, 1e5, 1e4 and 1e3 photons, as in Module A. Noisy conditions use 10 seeds that were not used to choose the settings. The gain is SIRT minus the best FBP filter of that condition, chosen separately for PSNR and SSIM.
+`sweep_dose_views` compares SIRT with four FBP filters on the phantom at 180, 90, 45 and 30 views and at Inf, 1e5, 1e4 and 1e3 photons, as in Module A. Noisy conditions use 10 seeds that were not used to choose the settings. The gain is SIRT minus the best FBP filter of that condition, chosen separately for each metric.
 
-- SSIM: SIRT is higher in all 16 conditions, from +0.004 (180 views, 1e4) to +0.51 (30 views, no noise).
-- PSNR: SIRT is higher in 14 of 16, by up to 7.8 dB.
-- **SIRT loses PSNR at 1e3 photons with 180 views (-0.82 dB) and 90 views (-0.79 dB), in all 10 seeds.** Against FBP with negatives set to zero the losses are -1.16 and -1.37 dB.
-- Without the non-negativity rule SIRT has a lower SSIM than the best FBP in 12 of 16 conditions. The rule, not iteration alone, gives most of the gain.
+Only 49% of the phantom image is object. Every metric is therefore given twice: over the whole image, and inside the object (mask from the reference, holes filled, same full scale). Conditions in which SIRT beats the best FBP filter:
 
-These are results on one phantom, whose zero background suits the non-negativity rule, and the settings were chosen on the same phantom. The sinograms come from `radon`.
+| | Whole image | Inside the object |
+|---|---|---|
+| PSNR | 14 of 16 (-0.82 to +7.82 dB) | 13 of 16 (-2.49 to +1.59 dB) |
+| SSIM | 16 of 16 (+0.004 to +0.512) | **7 of 16** (-0.188 to +0.130) |
 
-Tables: `results/tables/sweep_gains.csv`, `sweep_summary.csv`, `sweep_runs.csv`. Figure: `results/figures/sweep_summary.png`.
+- Much of the whole-image gain comes from the empty background, which the non-negativity rule sets to zero.
+- At 30 views SIRT is better in every dose and by both measures.
+- **At 90 and 180 views SIRT loses SSIM inside the object at every dose**, and at 45 views with 1e4 photons.
+- **At 1e3 photons SIRT loses PSNR:** whole image at 180 and 90 views (-0.82, -0.79 dB); inside the object at 180, 90 and 45 views (-2.25, -2.49, -1.04 dB), in all 10 seeds.
+
+The settings were chosen on the same phantom, by whole-image PSNR. The sinograms come from `radon`.
+
+Tables: `results/tables/sweep_gains.csv`, `sweep_summary.csv`, `sweep_runs.csv`. Figures: `results/figures/sweep_summary.png` and `sweep_summary_inside.png`; read them together.
+
+## One CT slice
+
+`sweep_ct_slice` repeats the comparison on one slice of LIDC-IDRI-0001 (upper abdomen, `818a63e8-9c8b-43f8-af68-5222f55f48c3.dcm`), read as in Module A, with 10 new seeds and unchanged SIRT settings. The body mask is everything above -500 HU, largest piece, holes filled (43.8% of the image, `ct_body_mask.png`). Put the file into `ModuleC/data/`; it is not distributed.
+
+| SIRT beats the best FBP | Whole image | Inside the body |
+|---|---|---|
+| PSNR | 12 of 16 (-4.97 to +5.74 dB) | **8 of 16** (-6.71 to +1.78 dB) |
+| SSIM | 14 of 16 (-0.065 to +0.404) | **7 of 16** (-0.311 to +0.074) |
+
+- At 30 views SIRT is better at every dose, inside the body by 1.0 to 1.8 dB.
+- **With noise and 90 or 180 views SIRT loses inside the body in every condition**, by 1.0 to 6.7 dB; at 45 views it loses at 1e4 and 1e3 photons (-0.96, -1.21 dB), and slightly in SSIM at 1e5. FBP with the Hann filter is usually the better choice there.
+- Whole image, SIRT loses PSNR at 180 and 90 views with 1e4 and 1e3 photons, and SSIM at 180 views with 1e5 and 1e4.
+- 200 iterations are probably too many for noisy CT data; this was not measured on CT and the settings were not changed.
+- A metal clip (3071 HU) sets the full scale, so the dB values cannot be compared with the phantom. PSNR gains do not depend on the scale. With a full scale of 1000 HU (one seed) no winner inside the body changes; over the whole image one SSIM result does (180 views, 1e4).
+
+One slice of one patient is not evidence for CT in general. Data: Armato III et al. (2015), LIDC-IDRI, The Cancer Imaging Archive, https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX, CC BY 3.0.
 
 ## Next
 
-The same comparison on a CT slice. Total-variation regularisation and fan-beam follow in Semester II.
+More CT slices. Total-variation regularisation and fan-beam follow in Semester II.

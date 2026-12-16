@@ -28,7 +28,7 @@ end
 addpath(fullfile(root,'..','ModuleA'),fullfile(root,'..','ModuleB','core'));   % run_tests restores the path
 [G,mu]=gateA(257); p=1:6:180; G.theta=G.theta(p); G.clean=G.clean(:,p);
 s=runs(runs.Views==30&runs.I0==1e3,:); s=s(s.Seed==s.Seed(1),:);
-R=sweep_methods(mu,doseA(G,1e3,s.Seed(1)),system_matrix(G.N,G.theta,G.xp));
-assert(isequal(R.Method,s.Method) && max(abs(R.PSNR-s.PSNR))<1e-6 && max(abs(R.SSIM-s.SSIM))<1e-6);
+R=sweep_methods(mu,doseA(G,1e3,s.Seed(1)),system_matrix(G.N,G.theta,G.xp),object_mask(mu));
+assert(isequal(R.Method,s.Method) && max(abs(R{:,2:5}-s{:,{'PSNR','SSIM','PSNR_inside','SSIM_inside'}}),[],'all')<1e-6);
 disp('Sweep checks passed: 16 conditions, 120 noise seeds.');
 end

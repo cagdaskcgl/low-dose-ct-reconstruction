@@ -1,5 +1,6 @@
-function R=sweep_methods(mu,S,A)
-% PSNR and SSIM of the ten compared methods on one sinogram S.
+function [R,images]=sweep_methods(mu,S,A,mask)
+% PSNR and SSIM of the ten compared methods on one sinogram S, over the
+% whole image and inside the object (mask, see object_mask).
 % Needs ModuleB/core on the path. A=system_matrix(S.N,S.theta,S.xp).
 filters=["ram-lak","shepp-logan","cosine","hann"];
 [lambda,iterations]=sirt_settings;
@@ -11,9 +12,11 @@ for f=1:4
 end
 images{9}=reconstruct_sirt(S,iterations,lambda,A);                       names(9)="SIRT";
 images{10}=reconstruct_sirt(S,iterations,lambda,A,'nonnegative',false);  names(10)="SIRT, negatives allowed";
-psnr=zeros(10,1); ssimv=psnr;
+V=zeros(10,4);
 for m=1:10
-    q=evaluate_pair(mu,images{m}); psnr(m)=q.PSNR_dB; ssimv(m)=q.SSIM;
+    q=evaluate_pair(mu,images{m}); in=evaluate_inside(mu,images{m},mask);
+    V(m,:)=[q.PSNR_dB q.SSIM in.PSNR_dB in.SSIM];
 end
-R=table(names,psnr,ssimv,'VariableNames',{'Method','PSNR','SSIM'});
+R=[table(names,'VariableNames',{'Method'}) ...
+    array2table(V,'VariableNames',{'PSNR','SSIM','PSNR_inside','SSIM_inside'})];
 end

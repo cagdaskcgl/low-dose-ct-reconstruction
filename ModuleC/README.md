@@ -10,6 +10,9 @@ EEE 495/496 Senior Design Project. Student simulation only; not a medical device
 | `core/phantom_rois.m` | Fixed CNR regions on the phantom |
 | `core/system_matrix.m` | Sparse parallel-beam system matrix A, so that the sinogram is `dx * A * mu(:)` |
 | `core/check_system_matrix.m` | Error of A against the exact Module A sinogram |
+| `core/sirt.m` | SIRT solver for `A*x = b` with relaxation, iteration count and optional non-negativity |
+| `core/reconstruct_sirt.m` | SIRT image in mm^-1 from a Module A sinogram structure |
+| `demos/demo_sirt.m` | First SIRT images next to FBP, 45 views without noise |
 | `demos/demo_system_matrix.m` | Accuracy, memory and speed of A |
 | `tests/` | Known-pair and unit tests for the metrics, hand checks and accuracy gate for A, agreement with Module B, regression against the saved Week 6 table |
 | `demos/demo_metrics.m` | Four defects with the same PSNR; shows why one metric is not enough |
@@ -38,6 +41,12 @@ Each weight is the area a pixel shares with a one-pixel-wide beam. Against the e
 
 The weights do not come from `radon`, but the two models differ by only 0.37%. Using A to reconstruct `radon` data therefore reduces the inverse crime only slightly; data from the exact phantom sinogram avoids it.
 
+## SIRT solver
+
+`x <- x + lambda * C * A' * R * (b - A*x)`, where R and C are the inverse row and column sums of A. The solver converges for 0 < lambda < 2. By default negative pixels are set to zero after each iteration, because attenuation cannot be negative.
+
+At 45 noiseless views on the phantom, most of the gain over FBP comes from that rule: with it, 200 iterations give SSIM 0.90; without it, 0.48, about the same as FBP with the Hann filter (0.47). Setting negatives to zero after FBP does not help SSIM. See `results/tables/sirt_first_images.csv`.
+
 ## Next
 
-SIRT solver, relaxation study and dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.
+Iteration and relaxation study and dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.

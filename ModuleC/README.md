@@ -25,6 +25,7 @@ EEE 495/496 Senior Design Project. Student simulation only; not a medical device
 | `studies/sweep_dose_views.m` | One command: 4 view counts x 4 doses, tables and two figures (about 7 minutes) |
 | `studies/sweep_ct_slice.m` | The same sweep on one CT slice (about 9 minutes, needs the DICOM file) |
 | `studies/plot_ct_images.m` | Body mask, and reference / best FBP / SIRT at 45 views and 1e4 photons |
+| `studies/photon_check.m` | Expected photon counts at 1e3 photons, phantom and CT slice |
 | `studies/ct_peak_check.m` | SSIM on the CT slice with a lower full scale |
 | `studies/plot_sweep.m` | Redraws the summary figures from the saved tables |
 | `studies/check_sweep_repeats.m` | Runs the sweep again and compares the tables byte for byte |
@@ -101,6 +102,7 @@ Tables: `results/tables/sweep_gains.csv`, `sweep_summary.csv`, `sweep_runs.csv`.
 - At 30 views SIRT is better at every dose, inside the body by 1.0 to 1.8 dB.
 - **With noise and 90 or 180 views SIRT loses inside the body in every condition**, by 1.0 to 6.7 dB; at 45 views it loses at 1e4 and 1e3 photons (-0.96, -1.21 dB), and slightly in SSIM at 1e5. FBP with the Hann filter is usually the better choice there.
 - Whole image, SIRT loses PSNR at 180 and 90 views with 1e4 and 1e3 photons, and SSIM at 180 views with 1e5 and 1e4.
+- The same photon count is much noisier on CT: at 1e3 photons the median expected count behind the object is 454 for the phantom and 12 for the CT slice (`photon_check`).
 - 200 iterations are probably too many for noisy CT data; this was not measured on CT and the settings were not changed.
 - A metal clip (3071 HU) sets the full scale, so the dB values cannot be compared with the phantom. PSNR gains do not depend on the scale. With a full scale of 1000 HU (one seed) no winner inside the body changes; over the whole image one SSIM result does (180 views, 1e4).
 

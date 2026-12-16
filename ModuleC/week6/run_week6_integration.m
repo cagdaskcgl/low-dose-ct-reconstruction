@@ -1,5 +1,13 @@
 function results = run_week6_integration(outputDir, roiFile)
-if nargin<1, outputDir=fullfile(pwd,'week6_run'); end
+% Week 6: four view counts x six FBP cases on the noiseless phantom (24 rows).
+% Pixel units, reference range [0,1]. Without roiFile the fixed phantom ROIs
+% are used, so CNR is always reported.
+root=fileparts(fileparts(mfilename('fullpath')));
+oldPath=path; pathGuard=onCleanup(@() path(oldPath)); %#ok<NASGU>
+addpath(fullfile(root,'core'));
+if nargin<1
+    outputDir=fullfile(root,'results','runs',['week6_' datestr(now,'yyyymmdd_HHMMSS')]);
+end
 if nargin<2, roiFile=''; end
 assert(~isfolder(outputDir), 'Choose a new output folder to preserve prior runs.');
 mkdir(outputDir);
@@ -8,7 +16,7 @@ cleanup=onCleanup(@() diary('off'));
 fprintf('New integration run: %s\nMATLAB: %s\n',datestr(now,30),version);
 ver
 N=256; reference=double(phantom('Modified Shepp-Logan',N));
-signalMask=[]; backgroundMask=[];
+[signalMask,backgroundMask]=phantom_rois(N);
 if ~isempty(roiFile)
     masks=load(roiFile,'signalMask','backgroundMask');
     signalMask=masks.signalMask; backgroundMask=masks.backgroundMask;

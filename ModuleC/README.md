@@ -1,9 +1,33 @@
 # Module C - Iterative reconstruction and evaluation
 
-Placeholder. Module C covers the iterative algebraic solver, its regularised (total-variation) extension, the evaluation framework, the dose-quality curves and the final recommendation (see `docs/SDP2_CT_Plan_EN.docx`, Section 4).
+EEE 495/496 Senior Design Project. Student simulation only; not a medical device and not for diagnosis.
 
-Shared inputs that already exist:
-- Sinograms and dose model: `ModuleA/`
-- FBP reconstructions, metrics (`compute_image_metrics.m`) and dose/view sweeps: `ModuleB/`
+| Path | Content |
+|---|---|
+| `run_tests.m` | Runs every test |
+| `REQUIREMENTS.md` | Measurable requirements and their status |
+| `core/evaluate_pair.m` | MSE, PSNR, SSIM and CNR of one reconstruction against its reference |
+| `core/phantom_rois.m` | Fixed CNR regions on the phantom |
+| `tests/` | Known-pair metric tests; regression test against the saved Week 6 table |
+| `week6/` | Week 6 evaluation: 4 view counts x 6 FBP cases on the noiseless phantom |
+| `results/week6/metrics.csv` | Week 6 table from the MATLAB R2026a run of 1 November 2026 |
 
-Module B finding relevant here: FBP filters reduce noise strongly but reduce sparse-view streaks only slightly (Hann vs Ram-Lak at 18 views: about 16% less streak energy, against 62% less noise). Sparse-view acquisition is therefore where iterative reconstruction should help most.
+## Run
+
+Open `ModuleC/` as MATLAB's Current Folder (Image Processing Toolbox required).
+
+```matlab
+run_tests                 % all checks
+addpath('week6')
+demo_week6_visible        % Week 6 evaluation with figures
+```
+
+New runs are written to `results/runs/`, which is not tracked.
+
+## Known limit
+
+`evaluate_pair` assumes images scaled to [0, 1]. Do not use it on images in mm^-1 yet (requirement C2).
+
+## Next
+
+System matrix, SIRT solver, relaxation study and dose/view sweep. Total-variation regularisation and fan-beam follow in Semester II.

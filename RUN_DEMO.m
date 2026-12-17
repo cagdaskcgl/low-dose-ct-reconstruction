@@ -5,14 +5,35 @@ function out = RUN_DEMO()
 root=fileparts(mfilename('fullpath'));
 prev=path; restorePath=onCleanup(@()path(prev)); %#ok<NASGU>
 addpath(fullfile(root,'ModuleA'),fullfile(root,'ModuleB','core'),fullfile(root,'ModuleC','core'));
-slice='LIDC-IDRI-0078_05.dcm';
-file=fullfile(root,'ModuleA','data',slice);
-useCT=isfile(file);
+out='';
+dataDir=fullfile(root,'ModuleA','data');
+files={};
+if isfolder(dataDir)
+    listing=dir(fullfile(dataDir,'*'));
+    namesInFolder={listing(~[listing.isdir]).name};
+    files=sort(namesInFolder(endsWith(namesInFolder,'.dcm','IgnoreCase',true)));
+end
+useCT=~isempty(files);
+if useCT
+    idx=1;
+    if numel(files)>1
+        [idx,ok]=listdlg('Name','EEE 495 | CT', ...
+            'PromptString','Gösterilecek CT kesitini seçin', ...
+            'ListString',files,'SelectionMode','single','ListSize',[460 340], ...
+            'OKString','Çalıştır','CancelString','İptal');
+        if ~ok || isempty(idx)
+            disp('Demo iptal edildi.');
+            return
+        end
+    end
+    slice=files{idx};
+    file=fullfile(dataDir,slice);
+end
 required={'radon','iradon','ssim','poissrnd','imfill','bwareafilt'};
 if useCT
     required=[required {'dicomread','dicominfo'}];
     refTitle='Reference CT'; detail='DICOM  /  2 x 2 averaging';
-    footer='LIDC-IDRI-0078 / 05    |    CT display: -1000 to +500 HU';
+    footer='CT display: -1000 to +500 HU';
     region='Body'; N=256; window=[0 0.030];
 else
     required=[required {'phantom'}];
@@ -28,22 +49,29 @@ views=45; photons=100000; seed=73301; iterations=60; lambda=1.9;
 % Fixed intensity window for visual comparison. Metrics use unclipped images.
 bg=[0.035 0.075 0.12]; white=[0.94 0.97 1];
 teal=[0.35 0.90 0.78]; gold=[1 0.75 0.42]; muted=[0.74 0.82 0.91];
-out=''; timer=tic;
+timer=tic;
+if useCT
+    try
+        [mu,dx,mask]=read_ct_reference(file);
+        assert(isequal(size(mu),[256 256]) && any(mask(:)),'Expected a 512 x 512 CT slice with a body region.');
+    catch err
+        error('CTDemo:InvalidSlice','%s okunamadi. Tek kareli 512 x 512 CT DICOM secin. %s',slice,err.message);
+    end
+end
 fig=figure('Name','EEE 495  |  Low-dose CT  |  Live reconstruction', ...
     'NumberTitle','off','Color',bg,'Units','normalized','Position',[.025 .08 .95 .83], ...
     'MenuBar','none','ToolBar','none','WindowStyle','normal','Visible','on');
 try, fig.WindowState='maximized'; catch, end
 tl=tiledlayout(fig,2,4,'TileSpacing','compact','Padding','compact');
 heading=sprintf('LOW-DOSE CT    /    %d views    /    %d photons per ray    /    %d x %d',views,photons,N,N);
+heading=[heading '    /    ' slice];
 title(tl,heading,'FontSize',16,'FontWeight','bold','Color',white,'Interpreter','none');
 subtitle(tl,'A   /   Preparing reference and simulating projection data ...','FontSize',12,'Color',teal,'Interpreter','none');
 xlabel(tl,[footer '    |    Student simulation only. Not for diagnosis.'], ...
     'FontSize',10,'Color',muted,'Interpreter','none');
 drawnow
 fprintf('A | %s | %d views | I0=%g\n',slice,views,photons);
-if useCT
-    [mu,dx,mask]=read_ct_reference(file);
-else
+if ~useCT
     % Same physical model as ModuleA/gateA, without the 180-view validation.
     mu=0.02*max(phantom('Modified Shepp-Logan',N),0);
     dx=256/(N-1);
@@ -93,6 +121,7 @@ drawnow
 T=array2table(values,'VariableNames',{'PSNR_body_dB','SSIM_body','PSNR_full_dB','SSIM_full'});
 if ~useCT, T.Properties.VariableNames(1:2)={'PSNR_object_dB','SSIM_object'}; end
 T=addvars(T,string(names(:)),'Before',1,'NewVariableNames','Method');
+T.Source=repmat(string(slice),height(T),1);
 disp(T);
 % Keep the live figure available even if the output directory is read-only.
 try
